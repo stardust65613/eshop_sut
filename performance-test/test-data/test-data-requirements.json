@@ -1,0 +1,214 @@
+{
+  "project": "E-Commerce E2E Performance Testing (JMeter)",
+  "e2e_workflow": [
+    "1. POST /api/login",
+    "2. GET /api/cart",
+    "3. POST /api/cart",
+    "4. POST /api/checkout",
+    "5. GET /api/orders/my-orders",
+    "6. GET /api/orders/{id}",
+    "7. PUT /api/orders/{id}/cancel"
+  ],
+  "jmeter_csv_config_rules": {
+    "encoding": "UTF-8",
+    "delimiter": ",",
+    "ignore_first_line": true,
+    "sharing_mode": "All threads",
+    "recycle_on_eof": false,
+    "stop_thread_on_eof": true
+  },
+  "plans": {
+    "load-test": {
+      "workload_parameters": {
+        "max_virtual_users": 50,
+        "estimated_loops_per_vu": 10,
+        "total_e2e_iterations": 500
+      },
+      "datasets": {
+        "users.csv": {
+          "file_path": "load-test/users.csv",
+          "record_count": 50,
+          "used_in_apis": [
+            "POST /api/login"
+          ],
+          "schema": {
+            "user_id": "integer (PK, unique, >= 1)",
+            "email": "string (unique, valid email format, non-empty)",
+            "password": "string (min length 8, non-empty)"
+          },
+          "constraints": [
+            "Mỗi Virtual User (thread) sử dụng 1 tài khoản riêng biệt để tránh xung đột giỏ hàng (cart state) và đơn hàng khi chạy đồng thời.",
+            "Tài khoản phải tồn tại sẵn trong bảng users của SQLite và không bị khóa (tránh lỗi 401/403).",
+            "Cấu hình JMeter CSV Data Set Config: Sharing mode = All threads, Recycle on EOF = True (nếu 1 VU chạy nhiều vòng lặp)."
+          ]
+        },
+        "cart_items.csv": {
+          "file_path": "load-test/cart_items.csv",
+          "record_count": 500,
+          "used_in_apis": [
+            "POST /api/cart"
+          ],
+          "schema": {
+            "iteration_id": "integer (PK, unique, 1..N)",
+            "user_id": "integer (FK -> users.user_id)",
+            "productId": "integer (FK -> products.id, 1..10)",
+            "quantity": "integer (1..3)"
+          },
+          "constraints": [
+            "Số bản ghi bằng tổng số vòng lặp E2E (max_virtual_users * estimated_loops_per_vu).",
+            "productId phải tham chiếu tới sản phẩm hợp lệ trong DB (1..10) và quantity > 0.",
+            "Khớp 1-1 theo iteration_id và user_id với orders.csv."
+          ]
+        },
+        "orders.csv": {
+          "file_path": "load-test/orders.csv",
+          "record_count": 500,
+          "used_in_apis": [
+            "POST /api/checkout"
+          ],
+          "schema": {
+            "iteration_id": "integer (PK, unique, 1..N)",
+            "user_id": "integer (FK -> users.user_id)",
+            "productId": "integer (FK -> cart_items.productId)",
+            "quantity": "integer (FK -> cart_items.quantity)",
+            "total_amount": "number (unit_price * quantity, > 0)",
+            "shipping_address": "string (non-empty valid address)"
+          },
+          "constraints": [
+            "Số bản ghi bằng tổng số vòng lặp E2E để đảm bảo mỗi lần checkout tạo 1 đơn hàng độc lập.",
+            "total_amount phải nhất quán với productId và quantity tương ứng trong cart_items.csv.",
+            "orderId không lưu cứng trong CSV mà được trích xuất động từ response của POST /api/checkout (JSON Extractor) để truyền cho GET /api/orders/{id} và PUT /api/orders/{id}/cancel."
+          ]
+        }
+      }
+    },
+    "stress-test": {
+      "workload_parameters": {
+        "max_virtual_users": 200,
+        "estimated_loops_per_vu": 15,
+        "total_e2e_iterations": 3000
+      },
+      "datasets": {
+        "users.csv": {
+          "file_path": "stress-test/users.csv",
+          "record_count": 200,
+          "used_in_apis": [
+            "POST /api/login"
+          ],
+          "schema": {
+            "user_id": "integer (PK, unique, >= 1)",
+            "email": "string (unique, valid email format, non-empty)",
+            "password": "string (min length 8, non-empty)"
+          },
+          "constraints": [
+            "Mỗi Virtual User (thread) sử dụng 1 tài khoản riêng biệt để tránh xung đột giỏ hàng (cart state) và đơn hàng khi chạy đồng thời.",
+            "Tài khoản phải tồn tại sẵn trong bảng users của SQLite và không bị khóa (tránh lỗi 401/403).",
+            "Cấu hình JMeter CSV Data Set Config: Sharing mode = All threads, Recycle on EOF = True (nếu 1 VU chạy nhiều vòng lặp)."
+          ]
+        },
+        "cart_items.csv": {
+          "file_path": "stress-test/cart_items.csv",
+          "record_count": 3000,
+          "used_in_apis": [
+            "POST /api/cart"
+          ],
+          "schema": {
+            "iteration_id": "integer (PK, unique, 1..N)",
+            "user_id": "integer (FK -> users.user_id)",
+            "productId": "integer (FK -> products.id, 1..10)",
+            "quantity": "integer (1..3)"
+          },
+          "constraints": [
+            "Số bản ghi bằng tổng số vòng lặp E2E (max_virtual_users * estimated_loops_per_vu).",
+            "productId phải tham chiếu tới sản phẩm hợp lệ trong DB (1..10) và quantity > 0.",
+            "Khớp 1-1 theo iteration_id và user_id với orders.csv."
+          ]
+        },
+        "orders.csv": {
+          "file_path": "stress-test/orders.csv",
+          "record_count": 3000,
+          "used_in_apis": [
+            "POST /api/checkout"
+          ],
+          "schema": {
+            "iteration_id": "integer (PK, unique, 1..N)",
+            "user_id": "integer (FK -> users.user_id)",
+            "productId": "integer (FK -> cart_items.productId)",
+            "quantity": "integer (FK -> cart_items.quantity)",
+            "total_amount": "number (unit_price * quantity, > 0)",
+            "shipping_address": "string (non-empty valid address)"
+          },
+          "constraints": [
+            "Số bản ghi bằng tổng số vòng lặp E2E để đảm bảo mỗi lần checkout tạo 1 đơn hàng độc lập.",
+            "total_amount phải nhất quán với productId và quantity tương ứng trong cart_items.csv.",
+            "orderId không lưu cứng trong CSV mà được trích xuất động từ response của POST /api/checkout (JSON Extractor) để truyền cho GET /api/orders/{id} và PUT /api/orders/{id}/cancel."
+          ]
+        }
+      }
+    },
+    "spike-test": {
+      "workload_parameters": {
+        "max_virtual_users": 250,
+        "estimated_loops_per_vu": 3,
+        "total_e2e_iterations": 750
+      },
+      "datasets": {
+        "users.csv": {
+          "file_path": "spike-test/users.csv",
+          "record_count": 250,
+          "used_in_apis": [
+            "POST /api/login"
+          ],
+          "schema": {
+            "user_id": "integer (PK, unique, >= 1)",
+            "email": "string (unique, valid email format, non-empty)",
+            "password": "string (min length 8, non-empty)"
+          },
+          "constraints": [
+            "Mỗi Virtual User (thread) sử dụng 1 tài khoản riêng biệt để tránh xung đột giỏ hàng (cart state) và đơn hàng khi chạy đồng thời.",
+            "Tài khoản phải tồn tại sẵn trong bảng users của SQLite và không bị khóa (tránh lỗi 401/403).",
+            "Cấu hình JMeter CSV Data Set Config: Sharing mode = All threads, Recycle on EOF = True (nếu 1 VU chạy nhiều vòng lặp)."
+          ]
+        },
+        "cart_items.csv": {
+          "file_path": "spike-test/cart_items.csv",
+          "record_count": 750,
+          "used_in_apis": [
+            "POST /api/cart"
+          ],
+          "schema": {
+            "iteration_id": "integer (PK, unique, 1..N)",
+            "user_id": "integer (FK -> users.user_id)",
+            "productId": "integer (FK -> products.id, 1..10)",
+            "quantity": "integer (1..3)"
+          },
+          "constraints": [
+            "Số bản ghi bằng tổng số vòng lặp E2E (max_virtual_users * estimated_loops_per_vu).",
+            "productId phải tham chiếu tới sản phẩm hợp lệ trong DB (1..10) và quantity > 0.",
+            "Khớp 1-1 theo iteration_id và user_id với orders.csv."
+          ]
+        },
+        "orders.csv": {
+          "file_path": "spike-test/orders.csv",
+          "record_count": 750,
+          "used_in_apis": [
+            "POST /api/checkout"
+          ],
+          "schema": {
+            "iteration_id": "integer (PK, unique, 1..N)",
+            "user_id": "integer (FK -> users.user_id)",
+            "productId": "integer (FK -> cart_items.productId)",
+            "quantity": "integer (FK -> cart_items.quantity)",
+            "total_amount": "number (unit_price * quantity, > 0)",
+            "shipping_address": "string (non-empty valid address)"
+          },
+          "constraints": [
+            "Số bản ghi bằng tổng số vòng lặp E2E để đảm bảo mỗi lần checkout tạo 1 đơn hàng độc lập.",
+            "total_amount phải nhất quán với productId và quantity tương ứng trong cart_items.csv.",
+            "orderId không lưu cứng trong CSV mà được trích xuất động từ response của POST /api/checkout (JSON Extractor) để truyền cho GET /api/orders/{id} và PUT /api/orders/{id}/cancel."
+          ]
+        }
+      }
+    }
+  }
+}
